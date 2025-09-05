@@ -236,3 +236,36 @@ Automáticamente se abre en `http://localhost:8384`
 
 - **Rsync** = backup nocturno interno en la Mac mini.  
 - **Syncthing** = sincronización en tiempo real entre dispositivos.
+
+&nbsp;
+&nbsp;
+&nbsp;
+
+# ✅ 2. Subirlo a GitHub
+
+Ahora lo subimos a un repo nuevo. Pasos desde tu terminal (MacBook o Mac mini):
+
+```bash
+# 1. Ir a la carpeta donde quieres crear el repo
+cd ~/Projects
+
+# 2. Crear carpeta del proyecto
+mkdir NAS_sync && cd NAS_sync
+
+# 3. Copiar el .md dentro
+cp /ruta/al/NAS_sync_summary.md .
+
+# 4. Iniciar repo git
+git init
+git add NAS_sync_summary.md
+git commit -m "Primer commit: documentación de NAS con rsync + Syncthing"
+
+# 5. Crear repo en GitHub
+# (si tienes GitHub CLI instalado)
+gh repo create NAS_sync --public --source=. --remote=origin --push
+
+# 6. Si no tienes GitHub CLI, hazlo manual:
+# - Entra en GitHub, crea un repo vacío "NAS_sync"
+# - Luego enlaza:
+git remote add origin https://github.com/<tu_usuario>/NAS_sync.git
+git push -u origin main
