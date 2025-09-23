@@ -1,105 +1,107 @@
-# 📂 Resumen de Configuración NAS (Mac mini + Syncthing + rsync)
+# 📂 Windows + WSL + macOS NAS Synchronization with Syncthing + rsync
 
-Este documento resume cómo se configuró el sistema NAS casero con una Mac mini de 2014, usando **rsync** y **Syncthing**.  
-La idea es que en caso de olvidarlo, este manual sirva de referencia rápida.
+
+This repository documents how to configure **rsync** + **Syncthing** to automatically synchronize files between:
+
+- **Mac mini acting as NAS**
+- **MacBook Pro** as another client
+- **Windows 11 laptop (with WSL Ubuntu)**
+
+
+The goal:  
+- Keep WSL Ubuntu project files (`/home/pedro/Projects`) automatically synced to the NAS (Mac mini).  
+- Ensure changes from Windows, WSL, or macOS are reflected in real-time.  
+- Provide a reliable, user-friendly setup for long-term backups.
+
 
 &nbsp;
 &nbsp;
 &nbsp;
 
-## 🔹 Parte 1: Backup automático con `rsync` en la Mac mini
+## Part 1: Automatic Backup with `rsync` in NAS Mac mini
 
-### Objetivo
+Auto night-time backup from internal Mac mini (NAS) internal hard disk (`/Volumes/Hard HDD`) to external SSD (`/Volumes/KINGSTON_24`).
 
-- Copiar automáticamente cada noche los datos guardados en el HDD interno (`/Volumes/Hard HDD`) hacia el disco SSD externo (`/Volumes/KINGSTON_24`) para tener un backup de seguridad.
+### Files
 
-### Archivos configurados
-
-#### 1. Script de copia: `copia_diaria.sh`
-
-Ubicación: `/Users/pedro/copia_diaria.sh`
+#### 1. Script: `daily_backup.sh` in `iMac - Kingston 480/Users/pedro/daily_backup.sh` (first draft)
 
 ```bash
 #!/bin/bash
 
-# Directorio donde se guardarán los logs
 LOG_DIR="$HOME/logs"
 LOG_FILE="$LOG_DIR/backup_log.log"
 
-# Crear el directorio de logs si no existe
 mkdir -p "$LOG_DIR"
 
 echo "--------------------------------------------" >> "$LOG_FILE"
-echo "--- Inicia la copia de seguridad: $(date) ---" >> "$LOG_FILE"
+echo "--- Starting backup: $(date) ---" >> "$LOG_FILE"
 
-# Volumen de destino
+# Destiny volume
 DISCO="KINGSTON_24"
 DESTINO="/Volumes/$DISCO/Backups_NAS"
 STATUS_FILE="$DESTINO/last_status.txt"
 
-# Verificar si el disco está montado
+# Is the disk mounting?
 if [ ! -d "/Volumes/$DISCO" ]; then
-    echo "El disco $DISCO no está montado. Intentando montarlo..." >> "$LOG_FILE"
+    echo "Disco $DISCO is not mounted. Mounting..." >> "$LOG_FILE"
     diskutil mount "$DISCO" >> "$LOG_FILE" 2>&1
-    sleep 5  # darle unos segundos para montar
+    sleep 5
 fi
 
-# Verificar nuevamente después del intento de montaje
+# Verifying again
 if [ ! -d "/Volumes/$DISCO" ]; then
-    echo "ERROR: No se pudo montar el disco $DISCO. Backup cancelado." >> "$LOG_FILE"
+    echo "ERROR: disk unmounted $DISCO. canceled Backup." >> "$LOG_FILE"
     exit 1
 fi
 
-# Crear el directorio de destino si no existe
-mkdir -p "$DESTINO"
+\mkdir -p "$DESTINO"
 
-# Lista de directorios a copiar
 DIRECTORIOS=(
     "/Volumes/Macintosh HD/Users/pedro/NAS_windows"
     "/Volumes/Macintosh HD/Users/pedro/NAS_macbookpro"
     "/Volumes/Macintosh HD/Users/pedro/NAS_macmini"
 )
 
-# Ruta a rsync
+# rsync path
 RSYNC_BIN="/usr/local/bin/rsync"
-# Variable de control
+
 BACKUP_OK=true
 
 
-# Bucle para copiar cada directorio
+# copy dirs
 for dir in "${DIRECTORIOS[@]}"; do
     if [ -d "$dir" ]; then
-        echo "Copiando $dir..." >> "$LOG_FILE"
+        echo "Copying $dir..." >> "$LOG_FILE"
         $RSYNC_BIN -av --delete "$dir" "$DESTINO/" >> "$LOG_FILE" 2>&1
         if [ $? -ne 0 ]; then
             BACKUP_OK=false
         fi
     else
-        echo "ADVERTENCIA: El directorio $dir no existe, se omite." >> "$LOG_FILE"
+        echo "WARNING: dir $dir does not exist, it is omitted." >> "$LOG_FILE"
     fi
 done
 
-# Resumen final
 if [ "$BACKUP_OK" = true ]; then
-    echo "✅ Backup completado sin errores en $(date)" >> "$LOG_FILE"
-    echo "Último backup: $(date)" > "$STATUS_FILE"
-    echo "Estado: ✅ Correcto" >> "$STATUS_FILE"
-    osascript -e 'display notification "Backup completado con éxito" with title "NAS Backup ✅"'
+    echo "✅ Backup finished with no errors in $(date)" >> "$LOG_FILE"
+    echo "Last backup: $(date)" > "$STATUS_FILE"
+    echo "Status: ✅ Correct" >> "$STATUS_FILE"
+    osascript -e 'display notification "Succesfull Backup" with title "NAS Backup ✅"'
     afplay /System/Library/Sounds/Glass.aiff
 else
-    echo "❌ Backup con errores en $(date)" >> "$LOG_FILE"
-    echo "Último backup: $(date)" > "$STATUS_FILE"
-    echo "Estado: ❌ Con errores" >> "$STATUS_FILE"
-    osascript -e 'display notification "Backup con errores, revisa el log" with title "NAS Backup ❌"'
+    echo "❌ Backup with errors in $(date)" >> "$LOG_FILE"
+    echo "Last backup: $(date)" > "$STATUS_FILE"
+    echo "Status: ❌ errors" >> "$STATUS_FILE"
+    osascript -e 'display notification "Backup with errors, review log" with title "NAS Backup ❌"'
 fi
 
-echo "--- Copia de seguridad finalizada: $(date) ---" >> "$LOG_FILE"
+echo "--- Finish Backup: $(date) ---" >> "$LOG_FILE"
 echo "" >> "$LOG_FILE"
 ```
 
 #### 2. Launchd job: `com.daily_cluster_2.backup.plist`
 
-Ubicación: `~/Library/LaunchAgents/com.tu_nombre.backup.plist`
+Path: `~/Library/LaunchAgents/com.daily_cluster_2.backup.plist`
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
@@ -116,7 +118,7 @@ Ubicación: `~/Library/LaunchAgents/com.tu_nombre.backup.plist`
         <string>/Users/pedro/daily_backup.sh</string>
     </array>
 
-    <!-- Programar la tarea cada día a las HH:MM AM -->
+    <!-- Backup every day at HH:MM AM -->
     <key>StartCalendarInterval</key>
     <dict>
         <key>Hour</key>
@@ -125,11 +127,11 @@ Ubicación: `~/Library/LaunchAgents/com.tu_nombre.backup.plist`
         <integer>01</integer>
     </dict>
 
-    <!-- Si el Mac está apagado a esa hora, correrá al encender -->
+    <!-- If Mac mini turns off, backup will start when turned on -->
     <key>RunAtLoad</key>
     <true/>
 
-    <!-- Logs de salida y error -->
+    <!-- Logs -->
     <key>StandardOutPath</key>
     <string>/Users/pedro/logs/backup_output.log</string>
     <key>StandardErrorPath</key>
@@ -138,133 +140,218 @@ Ubicación: `~/Library/LaunchAgents/com.tu_nombre.backup.plist`
 </plist>
 ```
 
-#### 3. Comandos de control
+#### 3. Control commands
 
 ```bash
-# Cargar el job
+# load job
 launchctl load ~/Library/LaunchAgents/com.daily_cluster_2.backup.plist
 
-# Descargar el job
+# stop job
 launchctl unload ~/Library/LaunchAgents/com.daily_cluster_2.backup.plist
 
-# Revisar logs
+# reviwe logs in
 cat ~/logs/backup_log.log
 ```
 
-👉 Con esto, todos los días a las 11:00 se ejecuta una copia **incremental** (solo se transfieren cambios).
+👉 every day at schedule time, an **incremental** is performed (only changes).
 
 &nbsp;
 &nbsp;
 &nbsp;
 
-## 🔹 Parte 2: Sincronización en tiempo real con Syncthing
+## 🔹 Part 2: Real time sync with Syncthing
 
-### Objetivo
+### Goal:
 
-- Sincronizar carpetas de otros equipos (**MacBook Pro y Windows con WSL**) hacia la Mac mini NAS.  
-- Que el proceso sea automático, en tiempo real y sin intervención manual.
+- Keep **WSL Ubuntu** project files (`/home/pedro/Projects`) automatically synced to the NAS (Mac mini).  
+- Ensure changes from Windows, WSL, or macOS are reflected in real-time.  
+- Provide a reliable, user-friendly setup for long-term backups.
 
-### Instalación básica
+---
 
-En cada máquina (Mac mini, MacBook Pro, Windows 11):
+### Install
+
+In all computers:
 
 ```bash
-brew install syncthing     # en Mac
-winget install Syncthing.Syncthing   # en Windows (con Chocolatey)
+brew install syncthing     # Mac
+winget install Syncthing.Syncthing   # Windows (con Chocolate)
+```
+or in Windows
+
+```powershell
+choco install syncthing
 ```
 
-Arrancar Syncthing como servicio:
+Start Syncthing:
 
 ```bash
-brew services start syncthing #en Mac
-syncthing # en windows
+brew services start syncthing # Mac
+syncthing # windows
 ```
+Automatically opens in `http://localhost:8384`
 
-Automáticamente se abre en `http://localhost:8384`
+---
+### Initial Setup
 
-### Configuración
+Open Syncthing’s Web GUI:
+
+- Windows: http://localhost:8384
+
+- Mac mini: http://localhost:8384
+
+Connect devices:
+
+- Copy the device ID from each machine and add it to the others.
+
+- Accept connections on both sides.
+
+
 
 #### 1. MacBook Pro → Mac mini
 
-- Definir carpeta compartida en MacBook Pro:  
+- Define shared dir in MacBook Pro:  
   `/Users/pedro`  
-- Aceptar en la Mac mini, guardar en:  
+- Accep in Mac mini, and save in:  
   `/Volumes/Hard HDD/Users/pedro/NAS_macbookpro`  
 
 #### 2. Windows → Mac mini
 
-- En Windows desde:
+- In Windows from `C:\Users\pjfer`
+- In Mac mini in `/Volumes/Hard HDD/Users/pedro/NAS_windows`
 
-  ```windows
-  C:\Users\pjfer
-  ```
+#### 3. WSL Ubuntu → Mac mini
 
-- Syncthing sincroniza con la Mac mini en `/Volumes/Hard HDD/Users/pedro/NAS_windows`
+- Ubuntu `/home/pedro`
 
-#### 3. Acceso desde WSL Ubuntu
+- Mac mini in `/Volumes/Hard HDD/Users/pedro/NAS_ubuntu`
 
-- Ubuntu desde:
+#### 4. Folder types:
 
-  ```ubuntu
-    \\wsl$\Ubuntu\home\pedro
-  ```
+Windows WSL projects → Send.
 
-- Syncthing sincroniza con la Mac mini en `/Volumes/Hard HDD/Users/pedro/NAS_ubuntu`
+NAS backup folder → Receive Only (to avoid accidental overwrites from NAS).
 
 &nbsp;
 &nbsp;
 &nbsp;
 
-## 🔹 Uso diario (versión resumida para usuario)
+---
+
+
+## ⚠️ Troubleshooting
+
+- Files not syncing?
+
+    - Confirm Syncthing is running on Windows (services.msc → Syncthing).
+
+    - Check that the folder path in Windows matches /home/... exactly.
+
+    - Verify connectivity: devices should show “Up to Date” in Web GUI.
+
+- Slow transfers / high CPU usage?
+
+    -   Consider excluding heavy cache or node_modules directories in Syncthing’s advanced folder settings.
+
+- IP address changes (Windows):
+
+    - Prefer using device IDs instead of IPs (Syncthing handles discovery).
+
+    - Optionally assign a static IP in your router’s DHCP settings for stability.
+
+
+## 📌 Best Practices
+
+- Keep the NAS in Receive Only mode for safety.
+
+- Exclude unnecessary folders from sync to save bandwidth.
+
+- Enable versioning on the NAS if you want to preserve old file versions.
+
+- Monitor logs (Actions → Logs) in the Web GUI for errors.
+
+- Optional: enable notifications by email or Telegram for sync errors.
+
+
+## 🔹 User manual summary
 
 1. **Mac mini (NAS)**:  
-   - Arranca sola con el cron de `launchd` y copia datos al SSD externo.  
+   - `launchd` started automatially and backup to external SSD.  
    - Logs: `~/logs/backup_log.log`.
 
 2. **MacBook Pro**:  
-   - Guardar datos en `~`.  
-   - Syncthing los envía en tiempo real a la Mac mini.
+   - Save data in every dir.  
+   - Syncthing sends them to Mac mini.
 
-3. **Windows 11 + WSL**:  
-   - Guardar datos en:  
-     - `C:\Users\pjfer` (Windows puro)  
-     - `/home/pedro` en Ubuntu (que se replica automáticamente a `NAS_ubuntu`)  
-   - Syncthing envía todo en tiempo real a la Mac mini.
+3. **Windows 11** (not implemented yet):  
+    - `C:\Users\pjfer` Windows  
+   - Syncthing sends them to Mac mini.
+
+3. **WSL Ubuntu**:  
+     - `/home/pedro` Ubuntu ( `NAS_ubuntu`)  
+     - Syncthing sends them to Mac mini.
 
 👉 En resumen:  
 
-- **Rsync** = backup nocturno interno en la Mac mini.  
+- **Rsync** = Mac mini internal backup.  
 - **Syncthing** = sincronización en tiempo real entre dispositivos.
 
 &nbsp;
 &nbsp;
 &nbsp;
 
-# ✅ 2. Subirlo a GitHub
 
-Ahora lo subimos a un repo nuevo. Pasos desde tu terminal (MacBook o Mac mini):
+## 🌟 Next Steps
+
+- Add selective versioning on the NAS.
+
+- Explore Syncthing relay or VPN if remote access (outside local LAN) is required.
+
+- Automate health checks (e.g., notifications when a folder is out of sync).
+
+
+
+## 📚 References
+
+- [Syncthing Documentation](https://docs.syncthing.net/)
+- [Syncthing Windows Setup](https://docs.syncthing.net/users/windows.html)
+- [WSL Filesystem Integration](https://learn.microsoft.com/en-us/windows/wsl/filesystems)
+
+&nbsp;
+&nbsp;
+&nbsp;
+&nbsp;
+&nbsp;
+&nbsp;
+
+
+
+# ✅ 2. GitHub
+
+When repo is not created in , pls follow next instructions.
+- From MacBook or Mac mini:
 
 ```bash
-# 1. Ir a la carpeta donde quieres crear el repo
+# 1. Go to main dir
 cd ~/Projects
 
-# 2. Crear carpeta del proyecto
+# 2. make dir
 mkdir NAS_sync && cd NAS_sync
 
-# 3. Copiar el .md dentro
-cp /ruta/al/NAS_sync_summary.md .
+# 3. Copy readme.md
+cp /path/to/readme.md .
 
-# 4. Iniciar repo git
+# 4. Init repo git
 git init
-git add NAS_sync_summary.md
-git commit -m "Primer commit: documentación de NAS con rsync + Syncthing"
+git add readme.md
+git commit -m "first commit: NAS doc with rsync + Syncthing"
 
-# 5. Crear repo en GitHub
-# (si tienes GitHub CLI instalado)
+# 5. Create repo in GitHub
+# (with GitHub CLI installed)
 gh repo create NAS_sync --public --source=. --remote=origin --push
 
-# 6. Si no tienes GitHub CLI, hazlo manual:
-# - Entra en GitHub, crea un repo vacío "NAS_sync"
-# - Luego enlaza:
-git remote add origin https://github.com/<tu_usuario>/NAS_sync.git
+# 6.If not GitHub CLI installed:
+# - In GitHub, create a new repo "NAS_sync"
+# - them:
+git remote add origin https://github.com/<your_user>/NAS_sync.git
 git push -u origin main
