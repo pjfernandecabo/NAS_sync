@@ -328,7 +328,7 @@ NAS backup folder → Receive Only (to avoid accidental overwrites from NAS).
 
 # ✅ 2. GitHub
 
-When repo is not created in , pls follow next instructions.
+When repo is not created before, pls follow next instructions.
 - From MacBook or Mac mini:
 
 ```bash
